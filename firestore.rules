@@ -1,0 +1,267 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidHexColor(value) {
+      return value is string && value.size() == 7 && value.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidSocialLinks(data) {
+      return !('socialLinks' in data) || (data.socialLinks is map && data.socialLinks.size() <= 36);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.about is string && data.about.size() <= 140 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             isValidSocialLinks(data) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatThread(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 80 &&
+             (!('peerAbout' in data) || (data.peerAbout is string && data.peerAbout.size() <= 140)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             isValidSocialLinks(data) &&
+             data.chatType is string && data.chatType in ['DIRECT', 'GROUP', 'NOTE'] &&
+             data.lastMessage is string && data.lastMessage.size() <= 500 &&
+             data.lastSenderName is string && data.lastSenderName.size() <= 80 &&
+             data.unreadCount is int && data.unreadCount >= 0 && data.unreadCount <= 9999 &&
+             data.pinned is bool &&
+             data.muted is bool &&
+             data.archived is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      let hasMedia = ('mediaType' in data) && data.mediaType in ['PHOTO', 'VIDEO'];
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.text is string && data.text.size() <= 2000 &&
+             (data.text.size() >= 1 || hasMedia) &&
+             data.outgoing is bool &&
+             data.status is string && data.status in ['SENT', 'DELIVERED', 'READ'] &&
+             (!('mediaType' in data) || (data.mediaType is string && data.mediaType in ['TEXT', 'PHOTO', 'VIDEO'])) &&
+             (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 1000)) &&
+             (!('mediaName' in data) || (data.mediaName is string && data.mediaName.size() <= 160)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidStatusUpdate(data) {
+      let hasMedia = ('mediaType' in data) && data.mediaType in ['PHOTO', 'VIDEO'];
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.caption is string && data.caption.size() <= 280 &&
+             (data.caption.size() >= 1 || hasMedia) &&
+             isValidHexColor(data.bgColorHex) &&
+             (!('mediaType' in data) || (data.mediaType is string && data.mediaType in ['TEXT', 'PHOTO', 'VIDEO'])) &&
+             (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 1000)) &&
+             (!('mediaName' in data) || (data.mediaName is string && data.mediaName.size() <= 160)) &&
+             (!('targetType' in data) || (data.targetType is string && data.targetType in ['PERSONAL', 'GROUP', 'CHANNEL'])) &&
+             (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+             (!('targetName' in data) || (data.targetName is string && data.targetName.size() <= 80)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCallLog(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 80 &&
+             data.callType is string && data.callType in ['VOICE', 'VIDEO'] &&
+             data.direction is string && data.direction in ['OUTGOING', 'INCOMING', 'MISSED'] &&
+             data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserChannel(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.description is string && data.description.size() <= 280 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             isValidHexColor(data.accentHex) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             isValidSocialLinks(data) &&
+             data.followersCount is int && data.followersCount >= 1 && data.followersCount <= 1000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCallLink(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.linkCode is string && data.linkCode.size() >= 6 && data.linkCode.size() <= 32 && data.linkCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.callType is string && data.callType in ['VOICE', 'VIDEO'] &&
+             data.url is string && data.url.size() >= 1 && data.url.size() <= 200 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // Owner-only user profile (isolates private email PII)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'about', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'about', 'photoUrl', 'socialLinks', 'email', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'photoUrl', 'socialLinks', 'email', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Synced chat threads (Direct, Group, Note)
+      match /chats/{chatId} {
+        allow get: if isOwner(userId) && isValidId(chatId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(chatId) &&
+                         incoming().keys().hasAll(['userId', 'peerName', 'chatType', 'lastMessage', 'lastSenderName', 'unreadCount', 'pinned', 'muted', 'archived', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'peerName', 'peerAbout', 'photoUrl', 'socialLinks', 'chatType', 'lastMessage', 'lastSenderName', 'unreadCount', 'pinned', 'muted', 'archived', 'createdAt', 'updatedAt']) &&
+                         isValidChatThread(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(chatId) &&
+                         isValidChatThread(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderName', 'unreadCount', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'muted', 'archived', 'unreadCount', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['peerName', 'peerAbout', 'photoUrl', 'socialLinks', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['unreadCount', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(chatId);
+
+        // Text and captioned photo/video messages inside a chat thread
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) && isValidId(messageId);
+          allow list: if isOwner(userId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(chatId) &&
+                           isValidId(messageId) &&
+                           incoming().keys().hasAll(['userId', 'senderName', 'text', 'outgoing', 'status', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'senderName', 'text', 'outgoing', 'status', 'mediaType', 'mediaUri', 'mediaName', 'createdAt']) &&
+                           isValidChatMessage(incoming());
+
+          allow update: if isOwner(userId) &&
+                           isValidId(messageId) &&
+                           isValidChatMessage(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'text']);
+
+          allow delete: if isOwner(userId) && isValidId(messageId);
+        }
+      }
+
+      // Status updates
+      match /statuses/{statusId} {
+        allow get: if isOwner(userId) && isValidId(statusId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(statusId) &&
+                         incoming().keys().hasAll(['userId', 'authorName', 'caption', 'bgColorHex', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'authorName', 'caption', 'bgColorHex', 'mediaType', 'mediaUri', 'mediaName', 'targetType', 'targetId', 'targetName', 'createdAt']) &&
+                         isValidStatusUpdate(incoming());
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(statusId);
+      }
+
+      // Call logs
+      match /calls/{callId} {
+        allow get: if isOwner(userId) && isValidId(callId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(callId) &&
+                         incoming().keys().hasAll(['userId', 'peerName', 'callType', 'direction', 'durationSec', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'peerName', 'callType', 'direction', 'durationSec', 'createdAt']) &&
+                         isValidCallLog(incoming());
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(callId);
+      }
+
+      // User-created broadcast channels
+      match /channels/{channelId} {
+        allow get: if isOwner(userId) && isValidId(channelId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(channelId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'description', 'category', 'accentHex', 'followersCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'description', 'category', 'accentHex', 'photoUrl', 'socialLinks', 'followersCount', 'createdAt', 'updatedAt']) &&
+                         isValidUserChannel(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(channelId) &&
+                         isValidUserChannel(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'accentHex', 'photoUrl', 'socialLinks', 'followersCount', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(channelId);
+      }
+
+      // User-created shareable call links
+      match /call_links/{linkId} {
+        allow get: if isOwner(userId) && isValidId(linkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(linkId) &&
+                         incoming().keys().hasAll(['userId', 'linkCode', 'callType', 'url', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'linkCode', 'callType', 'url', 'createdAt']) &&
+                         isValidCallLink(incoming());
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(linkId);
+      }
+    }
+  }
+}

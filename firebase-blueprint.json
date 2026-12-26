@@ -1,0 +1,153 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored strictly under owner-scoped path.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the profile owner." },
+        "displayName": { "type": "string", "description": "User display name (1-80 chars)." },
+        "about": { "type": "string", "description": "Short bio/status text (0-140 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL or content URI (0-1000 chars)." },
+        "socialLinks": { "type": "object", "description": "Optional map of up to 36 social link platform IDs to URLs/handles." },
+        "email": { "type": "string", "description": "Optional user email PII, owner-read only (0-160 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "about", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "A user's chat conversation thread synced in real time.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "peerName": { "type": "string", "description": "Contact or group title (1-80 chars)." },
+        "peerAbout": { "type": "string", "description": "Optional subtitle or contact info (0-140 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional group or chat avatar URL or content URI (0-1000 chars)." },
+        "socialLinks": { "type": "object", "description": "Optional map of up to 36 social link platform IDs to URLs/handles." },
+        "chatType": { "type": "string", "enum": ["DIRECT", "GROUP", "NOTE"], "description": "Thread category." },
+        "lastMessage": { "type": "string", "description": "Preview of the latest message (0-500 chars)." },
+        "lastSenderName": { "type": "string", "description": "Sender label for latest message (0-80 chars)." },
+        "unreadCount": { "type": "integer", "description": "Unread message count (0-9999)." },
+        "pinned": { "type": "boolean", "description": "Whether chat is pinned to top." },
+        "muted": { "type": "boolean", "description": "Whether chat notifications are muted." },
+        "archived": { "type": "boolean", "description": "Whether chat is archived." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "peerName", "chatType", "lastMessage", "lastSenderName", "unreadCount", "pinned", "muted", "archived", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "An individual text or captioned photo/video message inside a chat thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Denormalized owner Firebase Auth UID." },
+        "senderName": { "type": "string", "description": "Display name of sender (1-80 chars)." },
+        "text": { "type": "string", "description": "Message body or media caption (0-2000 chars)." },
+        "outgoing": { "type": "boolean", "description": "True if sent by the current user." },
+        "status": { "type": "string", "enum": ["SENT", "DELIVERED", "READ"], "description": "Delivery state." },
+        "mediaType": { "type": "string", "enum": ["TEXT", "PHOTO", "VIDEO"], "description": "Optional message media type." },
+        "mediaUri": { "type": "string", "description": "Optional photo/video content URI reference (0-1000 chars)." },
+        "mediaName": { "type": "string", "description": "Optional media filename or label (0-160 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "senderName", "text", "outgoing", "status", "createdAt"]
+    },
+    "StatusUpdate": {
+      "title": "StatusUpdate",
+      "description": "User-posted text or photo/video status update for personal profile, group, or channel.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Author display name (1-80 chars)." },
+        "caption": { "type": "string", "description": "Status text or media caption (0-280 chars; required for TEXT)." },
+        "bgColorHex": { "type": "string", "description": "Hex background color string (#RRGGBB)." },
+        "mediaType": { "type": "string", "enum": ["TEXT", "PHOTO", "VIDEO"], "description": "Optional status media type." },
+        "mediaUri": { "type": "string", "description": "Optional photo/video content URI reference (0-1000 chars)." },
+        "mediaName": { "type": "string", "description": "Optional media filename or label (0-160 chars)." },
+        "targetType": { "type": "string", "enum": ["PERSONAL", "GROUP", "CHANNEL"], "description": "Audience target for the status." },
+        "targetId": { "type": "string", "description": "Optional target group or channel ID (0-128 chars)." },
+        "targetName": { "type": "string", "description": "Optional target group or channel display name (0-80 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "authorName", "caption", "bgColorHex", "createdAt"]
+    },
+    "CallLog": {
+      "title": "CallLog",
+      "description": "User call log entry displayed on the Calls tab.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "peerName": { "type": "string", "description": "Contact or group name (1-80 chars)." },
+        "callType": { "type": "string", "enum": ["VOICE", "VIDEO"], "description": "Voice or video call." },
+        "direction": { "type": "string", "enum": ["OUTGOING", "INCOMING", "MISSED"], "description": "Call direction." },
+        "durationSec": { "type": "integer", "description": "Call duration in seconds (0-86400)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "peerName", "callType", "direction", "durationSec", "createdAt"]
+    },
+    "UserChannel": {
+      "title": "UserChannel",
+      "description": "A user-created broadcast channel visible on the Updates tab.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Channel name (1-80 chars)." },
+        "description": { "type": "string", "description": "Channel summary (0-280 chars)." },
+        "category": { "type": "string", "description": "Channel category label (1-40 chars)." },
+        "accentHex": { "type": "string", "description": "Hex accent color (#RRGGBB)." },
+        "photoUrl": { "type": "string", "description": "Optional channel avatar URL or content URI (0-1000 chars)." },
+        "socialLinks": { "type": "object", "description": "Optional map of up to 36 social link platform IDs to URLs/handles." },
+        "followersCount": { "type": "integer", "description": "Current follower count (1-1000000)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "description", "category", "accentHex", "followersCount", "createdAt", "updatedAt"]
+    },
+    "CallLink": {
+      "title": "CallLink",
+      "description": "A shareable voice or video call link created by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "linkCode": { "type": "string", "description": "Unique alphanumeric call link token (6-32 chars)." },
+        "callType": { "type": "string", "enum": ["VOICE", "VIDEO"], "description": "Call mode for the link." },
+        "url": { "type": "string", "description": "Full shareable call link URL (1-200 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "linkCode", "callType", "url", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document storing display info and private email."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "User's synced chat threads including groups and direct chats."
+    },
+    "/users/{userId}/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Ordered text and captioned photo/video message items within a chat thread."
+    },
+    "/users/{userId}/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/StatusUpdate" },
+      "description": "User's text status updates."
+    },
+    "/users/{userId}/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallLog" },
+      "description": "User's call log history."
+    },
+    "/users/{userId}/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/UserChannel" },
+      "description": "User-created broadcast channels."
+    },
+    "/users/{userId}/call_links/{linkId}": {
+      "schema": { "$ref": "#/entities/CallLink" },
+      "description": "User-created shareable call links."
+    }
+  }
+}

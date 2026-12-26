@@ -1,0 +1,6 @@
+{
+  "name": "WhatsApp",
+  "description": "Real-time messaging app with Google Sign-In, Sign Up, Guest Mode, Chats, Updates, Communities, and Calls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
