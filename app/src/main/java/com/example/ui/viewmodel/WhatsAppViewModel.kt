@@ -75,6 +75,9 @@ class WhatsAppViewModel(
     private val _activeChatId = MutableStateFlow<String?>(null)
     val activeChatId: StateFlow<String?> = _activeChatId.asStateFlow()
 
+    private val _activeChannelId = MutableStateFlow<String?>(null)
+    val activeChannelId: StateFlow<String?> = _activeChannelId.asStateFlow()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -93,6 +96,7 @@ class WhatsAppViewModel(
     private val _guestStatuses = MutableStateFlow(GuestSampleData.starterStatuses)
     private val _guestCalls = MutableStateFlow(GuestSampleData.starterCalls)
     private val _guestChannels = MutableStateFlow<List<UserChannel>>(emptyList())
+    private val _guestChannelMessages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     private val _guestCallLinks = MutableStateFlow<List<CallLink>>(emptyList())
 
     val profileState: StateFlow<UserProfile> = if (isGuestMode || repository == null) {
@@ -221,6 +225,31 @@ class WhatsAppViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
     }
 
+    val channelMessagesState: StateFlow<UiState<List<ChatMessage>>> = if (isGuestMode || repository == null) {
+        _activeChannelId.flatMapLatest { channelId ->
+            if (channelId == null) flowOf(UiState.Success(emptyList()))
+            else _guestChannelMessages.map { map -> UiState.Success(map[channelId].orEmpty()) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+    } else {
+        _activeChannelId.flatMapLatest { channelId ->
+            if (channelId == null) {
+                flowOf<UiState<List<ChatMessage>>>(UiState.Success(emptyList()))
+            } else {
+                repository.observeChannelMessages(currentUserId, channelId)
+                    .map<List<ChatMessage>, UiState<List<ChatMessage>>> { UiState.Success(it) }
+                    .catch { error ->
+                        val fsError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (fsError == null && error is CancellationException) throw error
+                        val root = fsError ?: error
+                        Log.w(TAG, "Error observing channel messages", root)
+                        emit(UiState.Error(friendlyFirestoreMessage(root, "Could not load channel messages.")))
+                    }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+    }
+
     val callsState: StateFlow<UiState<List<CallLog>>> = if (isGuestMode || repository == null) {
         _guestCalls
             .map<List<CallLog>, UiState<List<CallLog>>> { list ->
@@ -289,6 +318,7 @@ class WhatsAppViewModel(
     }
 
     fun openChat(chat: ChatThread) {
+        _activeChannelId.value = null
         _activeChatId.value = chat.id
         if (chat.unreadCount > 0L) {
             if (isGuestMode || repository == null) {
@@ -597,9 +627,86 @@ class WhatsAppViewModel(
         }
     }
 
+    fun openChannel(channel: UserChannel) {
+        _activeChatId.value = null
+        _activeChannelId.value = channel.id
+    }
+
+    fun closeChannel() {
+        _activeChannelId.value = null
+    }
+
+    fun sendChannelMessage(
+        channelId: String,
+        caption: String,
+        mediaType: MediaType,
+        mediaUri: String,
+        mediaName: String
+    ) {
+        val clean = caption.trim()
+        val isMedia = mediaType == MediaType.PHOTO || mediaType == MediaType.VIDEO
+        if (clean.isEmpty() && !isMedia) return
+        val senderName = profileState.value.displayName.ifBlank { "Admin" }
+        val preview = when (mediaType) {
+            MediaType.PHOTO -> if (clean.isEmpty()) "Photo" else "Photo · $clean"
+            MediaType.VIDEO -> if (clean.isEmpty()) "Video" else "Video · $clean"
+            MediaType.TEXT -> clean
+        }.take(500)
+        if (isGuestMode || repository == null) {
+            val now = Timestamp.now()
+            val newMsg = ChatMessage(
+                id = "gcm_${UUID.randomUUID().toString().take(8)}",
+                userId = "guest",
+                senderName = senderName,
+                text = clean,
+                outgoing = true,
+                status = MessageStatus.READ.name,
+                mediaType = mediaType.name,
+                mediaUri = mediaUri,
+                mediaName = mediaName,
+                createdAt = now
+            )
+            _guestChannelMessages.update { map ->
+                map + (channelId to (map[channelId].orEmpty() + newMsg))
+            }
+            _guestChannels.update { list ->
+                list.map { if (it.id == channelId) it.copy(lastMessage = preview, updatedAt = now) else it }
+            }
+        } else {
+            viewModelScope.launch {
+                repository.sendChannelMessage(
+                    userId = currentUserId,
+                    channelId = channelId,
+                    senderName = senderName,
+                    caption = clean,
+                    mediaType = mediaType,
+                    mediaUri = mediaUri,
+                    mediaName = mediaName
+                ).onFailure {
+                    _snackbarMessage.value = friendlyFirestoreMessage(it, "Could not send channel message.")
+                }
+            }
+        }
+    }
+
+    fun deleteChannelMessage(channelId: String, messageId: String) {
+        if (isGuestMode || repository == null) {
+            _guestChannelMessages.update { map ->
+                map + (channelId to map[channelId].orEmpty().filterNot { it.id == messageId })
+            }
+        } else {
+            viewModelScope.launch {
+                repository.deleteChannelMessage(currentUserId, channelId, messageId)
+                    .onFailure { _snackbarMessage.value = friendlyFirestoreMessage(it, "Could not delete message.") }
+            }
+        }
+    }
+
     fun deleteChannel(channelId: String) {
+        if (_activeChannelId.value == channelId) _activeChannelId.value = null
         if (isGuestMode || repository == null) {
             _guestChannels.update { list -> list.filterNot { it.id == channelId } }
+            _guestChannelMessages.update { it - channelId }
         } else {
             viewModelScope.launch {
                 repository.deleteChannel(currentUserId, channelId)

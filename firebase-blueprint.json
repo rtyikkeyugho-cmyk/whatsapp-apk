@@ -100,6 +100,7 @@
         "accentHex": { "type": "string", "description": "Hex accent color (#RRGGBB)." },
         "photoUrl": { "type": "string", "description": "Optional channel avatar URL or content URI (0-1000 chars)." },
         "socialLinks": { "type": "object", "description": "Optional map of up to 36 social link platform IDs to URLs/handles." },
+        "lastMessage": { "type": "string", "description": "Preview of the latest channel broadcast message (0-500 chars)." },
         "followersCount": { "type": "integer", "description": "Current follower count (1-1000000)." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
@@ -144,6 +145,10 @@
     "/users/{userId}/channels/{channelId}": {
       "schema": { "$ref": "#/entities/UserChannel" },
       "description": "User-created broadcast channels."
+    },
+    "/users/{userId}/channels/{channelId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Ordered text and captioned photo/video broadcast messages inside a channel."
     },
     "/users/{userId}/call_links/{linkId}": {
       "schema": { "$ref": "#/entities/CallLink" },

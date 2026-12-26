@@ -113,6 +113,7 @@ service cloud.firestore {
              isValidHexColor(data.accentHex) &&
              (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
              isValidSocialLinks(data) &&
+             (!('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 500)) &&
              data.followersCount is int && data.followersCount >= 1 && data.followersCount <= 1000000 &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
@@ -234,7 +235,7 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
                          isValidId(channelId) &&
                          incoming().keys().hasAll(['userId', 'name', 'description', 'category', 'accentHex', 'followersCount', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'name', 'description', 'category', 'accentHex', 'photoUrl', 'socialLinks', 'followersCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'description', 'category', 'accentHex', 'photoUrl', 'socialLinks', 'lastMessage', 'followersCount', 'createdAt', 'updatedAt']) &&
                          isValidUserChannel(incoming());
 
         allow update: if isOwner(userId) &&
@@ -242,9 +243,29 @@ service cloud.firestore {
                          isValidUserChannel(incoming()) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'accentHex', 'photoUrl', 'socialLinks', 'followersCount', 'updatedAt']);
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'accentHex', 'photoUrl', 'socialLinks', 'followersCount', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt'])
+                         );
 
         allow delete: if isOwner(userId) && isValidId(channelId);
+
+        // Text and captioned photo/video broadcast messages inside a channel
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) && isValidId(messageId);
+          allow list: if isOwner(userId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(channelId) &&
+                           isValidId(messageId) &&
+                           incoming().keys().hasAll(['userId', 'senderName', 'text', 'outgoing', 'status', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'senderName', 'text', 'outgoing', 'status', 'mediaType', 'mediaUri', 'mediaName', 'createdAt']) &&
+                           isValidChatMessage(incoming());
+
+          allow update: if false;
+
+          allow delete: if isOwner(userId) && isValidId(messageId);
+        }
       }
 
       // User-created shareable call links

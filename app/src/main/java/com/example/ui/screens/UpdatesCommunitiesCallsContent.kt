@@ -88,6 +88,7 @@ fun UpdatesTabContent(
     onViewStatus: (StatusUpdate) -> Unit,
     onDeleteStatus: (StatusUpdate) -> Unit,
     onCreateChannelClick: () -> Unit,
+    onOpenChannel: (UserChannel) -> Unit,
     onEditChannel: (UserChannel) -> Unit,
     onPostChannelStatus: (UserChannel) -> Unit,
     onDeleteChannel: (UserChannel) -> Unit,
@@ -337,7 +338,8 @@ fun UpdatesTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 5.dp)
-                        .clickable { onEditChannel(ch) }
+                        .clickable { onOpenChannel(ch) }
+                        .testTag("open_channel_${ch.id}")
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -388,9 +390,10 @@ fun UpdatesTabContent(
                                         )
                                     }
                                 }
-                                if (ch.description.isNotBlank()) {
+                                val previewLine = ch.lastMessage.ifBlank { ch.description }
+                                if (previewLine.isNotBlank()) {
                                     Text(
-                                        text = ch.description,
+                                        text = previewLine,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -398,9 +401,9 @@ fun UpdatesTabContent(
                                     )
                                 }
                                 Text(
-                                    text = "${ch.followersCount} follower${if (ch.followersCount == 1L) "" else "s"} · Created by you",
+                                    text = "${ch.followersCount} follower${if (ch.followersCount == 1L) "" else "s"} · Tap to open messages",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = accent
                                 )
                             }
                             IconButton(

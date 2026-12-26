@@ -245,6 +245,73 @@ test("User channels and call links enforce ownership, schema bounds, and immutab
     })
   );
 
+  // Channel messages: text, photo with caption, video without caption
+  const chMsgCol = channelRef.collection("messages");
+  await assertSucceeds(
+    chMsgCol.doc("cmsg_text").set({
+      userId: ALICE_UID,
+      senderName: "Weekend Photography",
+      text: "Welcome to our Sunday photo broadcast!",
+      outgoing: true,
+      status: "READ",
+      mediaType: "TEXT",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    chMsgCol.doc("cmsg_photo").set({
+      userId: ALICE_UID,
+      senderName: "Weekend Photography",
+      text: "Golden hour by the pier",
+      outgoing: true,
+      status: "READ",
+      mediaType: "PHOTO",
+      mediaUri: "content://media/picker/0/com.android.providers.media.photopicker/media/5005",
+      mediaName: "pier.jpg",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    chMsgCol.doc("cmsg_video").set({
+      userId: ALICE_UID,
+      senderName: "Weekend Photography",
+      text: "",
+      outgoing: true,
+      status: "READ",
+      mediaType: "VIDEO",
+      mediaUri: "content://media/picker/0/com.android.providers.media.photopicker/media/6006",
+      mediaName: "timelapse.mp4",
+      createdAt: now,
+    })
+  );
+
+  // Update channel lastMessage & updatedAt
+  await assertSucceeds(
+    channelRef.update({
+      lastMessage: "Video · timelapse.mp4",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject empty text-only channel message
+  await assertFails(
+    chMsgCol.doc("cmsg_empty").set({
+      userId: ALICE_UID,
+      senderName: "Weekend Photography",
+      text: "",
+      outgoing: true,
+      status: "SENT",
+      mediaType: "TEXT",
+      createdAt: now,
+    })
+  );
+
+  // Channel messages are immutable
+  await assertFails(chMsgCol.doc("cmsg_text").update({ text: "Edited post" }));
+
+  // Cross-user channel message access denied
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("channels").doc("ch_1").collection("messages").get());
+
   // Call links
   const linkRef = aliceDb.collection("users").doc(ALICE_UID).collection("call_links").doc("link_1");
   await assertSucceeds(

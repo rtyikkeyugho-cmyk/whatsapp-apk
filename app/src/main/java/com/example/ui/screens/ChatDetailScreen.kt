@@ -104,7 +104,7 @@ import com.example.ui.theme.EmeraldDarkContainer
 import com.example.ui.theme.LocalChatPalette
 import com.example.ui.util.formatMessageTime
 
-private data class PendingMedia(
+internal data class PendingMedia(
     val uri: Uri,
     val mediaType: MediaType,
     val displayName: String
@@ -574,7 +574,7 @@ fun ChatDetailScreen(
 }
 
 @Composable
-private fun MediaCaptionComposerDialog(
+internal fun MediaCaptionComposerDialog(
     media: PendingMedia,
     recipientName: String,
     onDismiss: () -> Unit,
@@ -914,7 +914,7 @@ private fun MessageBubble(
     }
 }
 
-private fun resolveDisplayName(
+internal fun resolveDisplayName(
     contentResolver: android.content.ContentResolver,
     uri: Uri
 ): String? {

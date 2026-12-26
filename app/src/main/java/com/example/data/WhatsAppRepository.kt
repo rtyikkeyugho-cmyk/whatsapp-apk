@@ -763,6 +763,107 @@ class WhatsAppRepository(
         }
     }
 
+    fun observeChannelMessages(userId: String, channelId: String): Flow<List<ChatMessage>> = flow {
+        val uid = requireUserId(userId)
+        val path = "users/$uid/channels/$channelId/messages"
+        emitAll(
+            db.collection("users").document(uid)
+                .collection("channels").document(channelId)
+                .collection("messages")
+                .orderBy("createdAt", Query.Direction.ASCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun sendChannelMessage(
+        userId: String,
+        channelId: String,
+        senderName: String,
+        caption: String,
+        mediaType: MediaType,
+        mediaUri: String,
+        mediaName: String
+    ): Result<Unit> {
+        val path = "users/$userId/channels/$channelId/messages"
+        return try {
+            val uid = requireUserId(userId)
+            val cleanCaption = caption.trim().take(2000)
+            val isMedia = mediaType == MediaType.PHOTO || mediaType == MediaType.VIDEO
+            require(cleanCaption.isNotEmpty() || isMedia) { "Channel message cannot be empty." }
+            val cleanSender = senderName.trim().ifBlank { "Admin" }.take(80)
+            val cleanUri = mediaUri.trim().take(1000)
+            val cleanName = mediaName.trim().take(160)
+
+            val preview = when (mediaType) {
+                MediaType.PHOTO -> if (cleanCaption.isEmpty()) "Photo" else "Photo · $cleanCaption"
+                MediaType.VIDEO -> if (cleanCaption.isEmpty()) "Video" else "Video · $cleanCaption"
+                MediaType.TEXT -> cleanCaption
+            }.take(500)
+
+            val channelRef = db.collection("users").document(uid).collection("channels").document(channelId)
+            val msgRef = channelRef.collection("messages").document()
+            val payload = buildMap<String, Any> {
+                put("userId", uid)
+                put("senderName", cleanSender)
+                put("text", cleanCaption)
+                put("outgoing", true)
+                put("status", MessageStatus.READ.name)
+                put("mediaType", mediaType.name)
+                if (cleanUri.isNotEmpty()) put("mediaUri", cleanUri)
+                if (cleanName.isNotEmpty()) put("mediaName", cleanName)
+                put("createdAt", FieldValue.serverTimestamp())
+            }
+            val batch = db.batch()
+            batch.set(msgRef, payload)
+            batch.update(
+                channelRef,
+                mapOf(
+                    "lastMessage" to preview,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteChannelMessage(userId: String, channelId: String, messageId: String): Result<Unit> {
+        val path = "users/$userId/channels/$channelId/messages/$messageId"
+        return try {
+            val uid = requireUserId(userId)
+            db.collection("users").document(uid)
+                .collection("channels").document(channelId)
+                .collection("messages").document(messageId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     fun observeCalls(userId: String): Flow<List<CallLog>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/calls"

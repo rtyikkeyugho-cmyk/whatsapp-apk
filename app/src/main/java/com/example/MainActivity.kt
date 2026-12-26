@@ -20,6 +20,7 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.AccountStore
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.signOutFromFirebase
 import com.example.data.WhatsAppRepository
@@ -67,6 +68,7 @@ private fun WhatsAppRoot(
             currentUser = auth.currentUser
             if (auth.currentUser != null) {
                 isGuestMode = false
+                AccountStore.rememberAccount(context, auth.currentUser!!)
             }
         }
         Firebase.auth.addAuthStateListener(listener)
@@ -75,12 +77,19 @@ private fun WhatsAppRoot(
 
     // Attempt silent Credential Manager sign-in once on cold start
     LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser == null && !isGuestMode) {
+        val existing = Firebase.auth.currentUser
+        if (existing != null) {
+            AccountStore.rememberAccount(context, existing)
+        } else if (!isGuestMode) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
                 scope = scope,
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                onAuthSuccess = {
+                    val user = Firebase.auth.currentUser
+                    currentUser = user
+                    if (user != null) AccountStore.rememberAccount(context, user)
+                },
                 onUnauthenticated = { /* Stay on AuthScreen with Login / Sign Up / Guest options */ }
             )
         }
@@ -92,7 +101,9 @@ private fun WhatsAppRoot(
             onAuthSuccess = { chosenAbout ->
                 starterAbout = chosenAbout
                 isGuestMode = false
-                currentUser = Firebase.auth.currentUser
+                val user = Firebase.auth.currentUser
+                currentUser = user
+                if (user != null) AccountStore.rememberAccount(context, user)
             },
             onContinueAsGuest = {
                 isGuestMode = true
@@ -149,6 +160,18 @@ private fun WhatsAppRoot(
                             onSignOutComplete = {
                                 currentUser = null
                                 isGuestMode = false
+                            }
+                        )
+                    }
+                },
+                onEnterGuestMode = {
+                    if (!isGuest) {
+                        signOutFromFirebase(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onSignOutComplete = {
+                                currentUser = null
+                                isGuestMode = true
                             }
                         )
                     }

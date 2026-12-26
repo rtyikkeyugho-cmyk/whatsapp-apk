@@ -160,6 +160,7 @@ data class UserChannel(
     val accentHex: String = "#008069",
     val photoUrl: String = "",
     val socialLinks: Map<String, String> = emptyMap(),
+    val lastMessage: String = "",
     val followersCount: Long = 1L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Phone
@@ -101,7 +102,8 @@ fun HomeScreen(
     viewModel: WhatsAppViewModel,
     darkTheme: Boolean,
     onToggleDarkTheme: (Boolean) -> Unit,
-    onSignOutOrSwitchToGoogle: () -> Unit
+    onSignOutOrSwitchToGoogle: () -> Unit,
+    onEnterGuestMode: () -> Unit
 ) {
     val context = LocalContext.current
     val palette = LocalChatPalette.current
@@ -109,11 +111,13 @@ fun HomeScreen(
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val activeChatId by viewModel.activeChatId.collectAsStateWithLifecycle()
+    val activeChannelId by viewModel.activeChannelId.collectAsStateWithLifecycle()
     val profile by viewModel.profileState.collectAsStateWithLifecycle()
     val chatsState by viewModel.chatsState.collectAsStateWithLifecycle()
     val messagesState by viewModel.messagesState.collectAsStateWithLifecycle()
     val statusesState by viewModel.statusesState.collectAsStateWithLifecycle()
     val channelsState by viewModel.channelsState.collectAsStateWithLifecycle()
+    val channelMessagesState by viewModel.channelMessagesState.collectAsStateWithLifecycle()
     val callsState by viewModel.callsState.collectAsStateWithLifecycle()
     val callLinksState by viewModel.callLinksState.collectAsStateWithLifecycle()
     val latestCallLink by viewModel.latestCallLink.collectAsStateWithLifecycle()
@@ -128,6 +132,8 @@ fun HomeScreen(
     var statusTargetPreset by remember { mutableStateOf(StatusTargetPreset(StatusTargetType.PERSONAL)) }
     var viewingStatus by remember { mutableStateOf<StatusUpdate?>(null) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showSettingsScreen by remember { mutableStateOf(false) }
+    var showSwitchAccountScreen by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<ChatThread?>(null) }
     var editingChannel by remember { mutableStateOf<UserChannel?>(null) }
     var activeCall by remember { mutableStateOf<Pair<String, CallType>?>(null) }
@@ -227,15 +233,101 @@ fun HomeScreen(
         return
     }
 
+    if (showSwitchAccountScreen) {
+        SwitchAccountScreen(
+            profile = profile,
+            currentUserId = viewModel.currentUserId,
+            isGuestMode = viewModel.isGuestMode,
+            onEnterGuestMode = {
+                showSwitchAccountScreen = false
+                showSettingsScreen = false
+                onEnterGuestMode()
+            },
+            onAccountSwitched = {
+                showSwitchAccountScreen = false
+                showSettingsScreen = false
+            },
+            onBack = { showSwitchAccountScreen = false }
+        )
+        return
+    }
+
+    if (showSettingsScreen) {
+        SettingsScreen(
+            profile = profile,
+            isGuestMode = viewModel.isGuestMode,
+            darkTheme = darkTheme,
+            onToggleDarkTheme = onToggleDarkTheme,
+            onOpenProfile = {
+                showSettingsScreen = false
+                showProfileDialog = true
+            },
+            onOpenSwitchAccount = { showSwitchAccountScreen = true },
+            onCreateGroup = {
+                showSettingsScreen = false
+                requestCreateGroup()
+            },
+            onCreateChannel = {
+                showSettingsScreen = false
+                requestCreateChannel()
+            },
+            onSignOutOrGoogleAuth = {
+                showSettingsScreen = false
+                onSignOutOrSwitchToGoogle()
+            },
+            onShowMessage = viewModel::showMessage,
+            onBack = { showSettingsScreen = false }
+        )
+        return
+    }
+
     val activeChat = remember(chatsState, activeChatId) {
         if (activeChatId == null || chatsState !is UiState.Success) null
         else (chatsState as UiState.Success).data.firstOrNull { it.id == activeChatId }
+    }
+    val activeChannel = remember(channelsState, activeChannelId) {
+        if (activeChannelId == null || channelsState !is UiState.Success) null
+        else (channelsState as UiState.Success).data.firstOrNull { it.id == activeChannelId }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpanded = maxWidth >= 840.dp
 
-        if (!isExpanded && activeChat != null) {
+        if (!isExpanded && activeChannel != null) {
+            ChannelDetailScreen(
+                channel = activeChannel,
+                messagesState = channelMessagesState,
+                isGuestMode = viewModel.isGuestMode,
+                onBack = { viewModel.closeChannel() },
+                onSendChannelMessage = { caption, mediaType, mediaUri, mediaName ->
+                    if (viewModel.isGuestMode) {
+                        activeAuthGate = FeatureAuthGate.SEND_MESSAGES
+                    } else {
+                        viewModel.sendChannelMessage(
+                            channelId = activeChannel.id,
+                            caption = caption,
+                            mediaType = mediaType,
+                            mediaUri = mediaUri,
+                            mediaName = mediaName
+                        )
+                    }
+                },
+                onDeleteChannelMessage = { msgId ->
+                    viewModel.deleteChannelMessage(activeChannel.id, msgId)
+                },
+                onEditChannel = { editingChannel = activeChannel },
+                onPostChannelStatus = {
+                    requestAddStatus(
+                        StatusTargetPreset(
+                            type = StatusTargetType.CHANNEL,
+                            id = activeChannel.id,
+                            name = activeChannel.name
+                        )
+                    )
+                },
+                onDeleteChannel = { viewModel.deleteChannel(activeChannel.id) }
+            )
+        } else if (!isExpanded && activeChat != null) {
             // Compact full-screen chat thread view
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -381,9 +473,16 @@ fun HomeScreen(
                                                 modifier = Modifier.testTag("menu_create_call_link")
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Profile & Settings") },
+                                                text = { Text("Profile") },
                                                 leadingIcon = { Icon(Icons.Filled.PersonOutline, null) },
-                                                onClick = { topMenuExpanded = false; showProfileDialog = true }
+                                                onClick = { topMenuExpanded = false; showProfileDialog = true },
+                                                modifier = Modifier.testTag("menu_profile")
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Settings") },
+                                                leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                                                onClick = { topMenuExpanded = false; showSettingsScreen = true },
+                                                modifier = Modifier.testTag("menu_settings")
                                             )
                                         }
                                     }
@@ -535,6 +634,7 @@ fun HomeScreen(
                                         )
                                     },
                                     onDeleteChannel = { viewModel.deleteChannel(it.id) },
+                                    onOpenChannel = viewModel::openChannel,
                                     onChannelFollowToast = viewModel::showMessage
                                 )
                                 HomeTab.COMMUNITIES -> CommunitiesTabContent(
@@ -571,7 +671,41 @@ fun HomeScreen(
                                     .fillMaxHeight()
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             ) {
-                                if (activeChat != null) {
+                                if (activeChannel != null) {
+                                    ChannelDetailScreen(
+                                        channel = activeChannel,
+                                        messagesState = channelMessagesState,
+                                        isGuestMode = viewModel.isGuestMode,
+                                        onBack = { viewModel.closeChannel() },
+                                        onSendChannelMessage = { caption, mediaType, mediaUri, mediaName ->
+                                            if (viewModel.isGuestMode) {
+                                                activeAuthGate = FeatureAuthGate.SEND_MESSAGES
+                                            } else {
+                                                viewModel.sendChannelMessage(
+                                                    channelId = activeChannel.id,
+                                                    caption = caption,
+                                                    mediaType = mediaType,
+                                                    mediaUri = mediaUri,
+                                                    mediaName = mediaName
+                                                )
+                                            }
+                                        },
+                                        onDeleteChannelMessage = { msgId ->
+                                            viewModel.deleteChannelMessage(activeChannel.id, msgId)
+                                        },
+                                        onEditChannel = { editingChannel = activeChannel },
+                                        onPostChannelStatus = {
+                                            requestAddStatus(
+                                                StatusTargetPreset(
+                                                    type = StatusTargetType.CHANNEL,
+                                                    id = activeChannel.id,
+                                                    name = activeChannel.name
+                                                )
+                                            )
+                                        },
+                                        onDeleteChannel = { viewModel.deleteChannel(activeChannel.id) }
+                                    )
+                                } else if (activeChat != null) {
                                     ChatDetailScreen(
                                         chat = activeChat,
                                         messagesState = messagesState,

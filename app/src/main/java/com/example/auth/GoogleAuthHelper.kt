@@ -153,6 +153,60 @@ fun onGoogleSignInClicked(
     }
 }
 
+/**
+ * Clears the cached Credential Manager state so Android shows the full Google
+ * account chooser for adding or switching to another Google account. Does NOT
+ * sign out of the current FirebaseAuth session if the user cancels.
+ */
+fun onAddGoogleAccountClicked(
+    context: Context,
+    credentialManager: CredentialManager,
+    scope: CoroutineScope,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    onAuthCancelled: () -> Unit
+) {
+    val activity = context.findActivity() ?: run {
+        onAuthError("Unable to launch Google account picker without an Activity context.")
+        return
+    }
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onAuthError("Google Sign-In configuration is missing.")
+        return
+    }
+    scope.launch {
+        try {
+            try {
+                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Exception) {
+                Log.w(AUTH_TAG, "Could not clear credential state before account switch: ${e.message}")
+            }
+            val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(signInOption)
+                .build()
+            val cred = credentialManager.getCredential(activity, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                onAuthSuccess()
+            } else {
+                onAuthError("Unexpected credential returned by Google Sign-In.")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(AUTH_TAG, "Add/Switch Google Account cancelled: ${e.message}", e)
+            onAuthCancelled()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Add/Switch Google Account failed", e)
+            onAuthError(e.localizedMessage ?: "Could not switch Google account. Please try again.")
+        }
+    }
+}
+
 fun signOutFromFirebase(
     credentialManager: CredentialManager,
     scope: CoroutineScope,
